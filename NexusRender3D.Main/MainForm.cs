@@ -72,8 +72,16 @@ namespace NexusRender3D.Main
             visionWrapper.Controls.Find("ContentPanel", true)[0].Controls.Add(_visionPane);
             tabVision.Controls.Add(visionWrapper);
 
+            // Tab 3: Source Code
+            var tabSource = new TabPage("SOURCE") { BackColor = NexusStyles.BackColor };
+            var sourceWrapper = CreatePaneWrapper("SOURCE // PROJECT EXPLORER", NexusStyles.AccentAmber);
+            var sourcePane = new SourceCodePane { Dock = DockStyle.Fill };
+            sourceWrapper.Controls.Find("ContentPanel", true)[0].Controls.Add(sourcePane);
+            tabSource.Controls.Add(sourceWrapper);
+
             tabControl.TabPages.Add(tabDiscovery);
             tabControl.TabPages.Add(tabVision);
+            tabControl.TabPages.Add(tabSource);
 
             _mainSplit.Panel1.Controls.Add(tabControl);
 

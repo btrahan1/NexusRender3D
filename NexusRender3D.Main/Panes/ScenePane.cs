@@ -119,17 +119,28 @@ namespace NexusRender3D.Main.Panes
             if (!_isInitialized) return;
             
             using var openFileDialog = new OpenFileDialog();
-            openFileDialog.Filter = "GLB Files (*.glb)|*.glb";
+            openFileDialog.Filter = "3D Asset Files|*.glb;*.json|GLB Models (*.glb)|*.glb|JSON Blueprints (*.json)|*.json";
             openFileDialog.Title = "Load 3D Asset";
             openFileDialog.InitialDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Creations");
 
             if (openFileDialog.ShowDialog() == DialogResult.OK)
             {
                 try {
-                    byte[] bytes = File.ReadAllBytes(openFileDialog.FileName);
-                    string base64 = Convert.ToBase64String(bytes);
-                    await _webView.ExecuteScriptAsync($"NexusBridge.loadGlb('{base64}')");
-                    LogMessage?.Invoke(this, $"Loaded Asset: {Path.GetFileName(openFileDialog.FileName)}");
+                    string ext = Path.GetExtension(openFileDialog.FileName).ToLower();
+                    
+                    if (ext == ".json")
+                    {
+                        string jsonContent = File.ReadAllText(openFileDialog.FileName);
+                        ExecuteCommand(jsonContent);
+                        LogMessage?.Invoke(this, $"Loaded Blueprint: {Path.GetFileName(openFileDialog.FileName)}");
+                    }
+                    else if (ext == ".glb")
+                    {
+                        byte[] bytes = File.ReadAllBytes(openFileDialog.FileName);
+                        string base64 = Convert.ToBase64String(bytes);
+                        await _webView.ExecuteScriptAsync($"NexusBridge.loadGlb('{base64}')");
+                        LogMessage?.Invoke(this, $"Loaded Model: {Path.GetFileName(openFileDialog.FileName)}");
+                    }
                 } catch (Exception ex) {
                      MessageBox.Show($"Load Failed: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }

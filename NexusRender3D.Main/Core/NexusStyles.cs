@@ -19,6 +19,7 @@ namespace NexusRender3D.Main.Core
         public static Color AccentIndigo = Color.FromArgb(99, 102, 241);  // Discovery / Chat
         public static Color AccentCyan = Color.FromArgb(6, 182, 212);    // AI Engine
         public static Color AccentGold = Color.FromArgb(245, 158, 11);    // System / Lights
+        public static Color AccentAmber = Color.FromArgb(245, 158, 11);   // Source Code
 
         // Typography
         public static Font HeaderFont = new Font("Segoe UI Semibold", 10f);
