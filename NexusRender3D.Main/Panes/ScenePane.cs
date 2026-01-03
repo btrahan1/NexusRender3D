@@ -101,8 +101,72 @@ namespace NexusRender3D.Main.Panes
             trackBarParams.Controls.Add(trackBar);
             trackBarParams.Controls.Add(lblExp);
 
+            var btnPaste = new Button
+            {
+                Text = "[PASTE JSON]",
+                FlatStyle = FlatStyle.Flat,
+                BackColor = NexusStyles.AccentAmber,
+                ForeColor = Color.Black,
+                Font = new Font("Segoe UI", 8, FontStyle.Bold),
+                Width = 100,
+                Dock = DockStyle.Right,
+                Cursor = Cursors.Hand
+            };
+            btnPaste.FlatAppearance.BorderSize = 0;
+            btnPaste.Click += (s, e) => {
+                if (!_isInitialized) return;
+                try {
+                    string text = Clipboard.GetText();
+                    if (string.IsNullOrWhiteSpace(text)) return;
+                    text = text.Trim();
+                    if (text.StartsWith("{") || text.StartsWith("[")) {
+                         ExecuteCommand(text);
+                         LogMessage?.Invoke(this, "Executed Blueprint from Clipboard.");
+                    } else {
+                        MessageBox.Show("Clipboard does not contain valid JSON (must start with { or [).", "Invalid Format", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                } catch (Exception ex) {
+                    MessageBox.Show($"Paste Error: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            };
+
+            // Post-Process Toggles
+            var chkBloom = new CheckBox 
+            { 
+                Text = "BLOOM", 
+                Dock = DockStyle.Right, 
+                ForeColor = Color.White, 
+                Font = new Font("Segoe UI", 8, FontStyle.Bold),
+                Width = 70,
+                Padding = new Padding(5,0,0,0)
+            };
+            chkBloom.CheckedChanged += async (s, e) => {
+                if (_isInitialized) await _webView.ExecuteScriptAsync($"NexusBridge.world({{ bloom: {chkBloom.Checked.ToString().ToLower()} }})");
+            };
+
+            var chkEdges = new CheckBox 
+            { 
+                Text = "EDGES", 
+                Dock = DockStyle.Right, 
+                ForeColor = Color.White, 
+                Font = new Font("Segoe UI", 8, FontStyle.Bold),
+                Width = 70,
+                Padding = new Padding(5,0,0,0)
+            };
+            chkEdges.CheckedChanged += async (s, e) => {
+                if (_isInitialized) await _webView.ExecuteScriptAsync($"NexusBridge.world({{ edges: {chkEdges.Checked.ToString().ToLower()} }})");
+            };
+
             header.Controls.Add(lblInfo);
             header.Controls.Add(trackBarParams);
+            
+            header.Controls.Add(btnPaste);
+            header.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 5 });
+            
+            header.Controls.Add(chkBloom);
+            header.Controls.Add(chkEdges);
+            header.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 5 });
+            
             header.Controls.Add(btnLoad);
             
             // Spacer

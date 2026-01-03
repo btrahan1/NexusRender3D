@@ -83,6 +83,16 @@
             };
             showAxis(2);
 
+            // POST-PROCESSING PIPELINE
+            var pipeline = new BABYLON.DefaultRenderingPipeline("pipeline", true, scene, [camera]);
+            pipeline.bloomEnabled = false;
+            pipeline.bloomThreshold = 0.8;
+            pipeline.bloomWeight = 0.5;
+            pipeline.bloomKernel = 64;
+            pipeline.bloomScale = 0.5;
+
+            scene.pipeline = pipeline; // Expose to global scope via scene
+
             return scene;
         };
 
@@ -168,17 +178,17 @@
 
                 try {
                     switch (shape) {
-                        case "sphere": mesh = BABYLON.MeshBuilder.CreateSphere("mesh_" + id, { diameter: 1 }, scene); break;
-                        case "cylinder": mesh = BABYLON.MeshBuilder.CreateCylinder("mesh_" + id, { diameter: 1, height: 1 }, scene); break;
+                        case "sphere": mesh = BABYLON.MeshBuilder.CreateSphere("mesh_" + id, { diameter: 1, segments: 12 }, scene); break;
+                        case "cylinder": mesh = BABYLON.MeshBuilder.CreateCylinder("mesh_" + id, { diameter: 1, height: 1, tessellation: 12 }, scene); break;
                         case "box":
                         case "monolith": mesh = BABYLON.MeshBuilder.CreateBox("mesh_" + id, { size: 1 }, scene); break;
                         case "plane":
                             mesh = BABYLON.MeshBuilder.CreatePlane("mesh_" + id, { size: 1 }, scene);
                             mesh.rotation.x = Math.PI / 2;
                             break;
-                        case "cone": mesh = BABYLON.MeshBuilder.CreateCylinder("mesh_" + id, { diameterTop: 0, diameterBottom: 1, height: 1 }, scene); break;
-                        case "capsule": mesh = BABYLON.MeshBuilder.CreateCapsule("mesh_" + id, { radius: 0.25, height: 1 }, scene); break;
-                        case "torus": mesh = BABYLON.MeshBuilder.CreateTorus("mesh_" + id, { diameter: 1, thickness: 0.2 }, scene); break;
+                        case "cone": mesh = BABYLON.MeshBuilder.CreateCylinder("mesh_" + id, { diameterTop: 0, diameterBottom: 1, height: 1, tessellation: 12 }, scene); break;
+                        case "capsule": mesh = BABYLON.MeshBuilder.CreateCapsule("mesh_" + id, { radius: 0.25, height: 1, tessellation: 12 }, scene); break;
+                        case "torus": mesh = BABYLON.MeshBuilder.CreateTorus("mesh_" + id, { diameter: 1, thickness: 0.2, tessellation: 12 }, scene); break;
                         default: mesh = BABYLON.MeshBuilder.CreateBox("mesh_" + id, { size: 1 }, scene);
                     }
                 } catch (e) { mesh = BABYLON.MeshBuilder.CreateBox("mesh_" + id, { size: 1 }, scene); }
@@ -188,12 +198,95 @@
                 meshRegistry[id] = mesh;
                 mesh.material = createMaterial(id, config);
 
+                // GEOMETRY POLISH: Smoothing
+                const smoothness = config.Smoothness !== undefined ? parseFloat(config.Smoothness) : 0;
+                if (smoothness > 0) {
+                    mesh.forceSharedVertices();
+                } else {
+                    mesh.convertToFlatShadedMesh();
+                }
+
+                // STYLE: Edge Rendering (Cel Shading)
+                if (config.CelShaded === true || config.celShaded === true) {
+                    mesh.enableEdgesRendering();
+                    mesh.edgesWidth = 2.0;
+                    mesh.edgesColor = new BABYLON.Color4(0, 0, 0, 1);
+                }
+
                 if (config.animate === true || config.Animate === true) {
                     const anim = new BABYLON.Animation("rotAnim", "rotation.y", 30, BABYLON.Animation.ANIMATIONTYPE_FLOAT, BABYLON.Animation.ANIMATIONLOOPMODE_CYCLE);
                     anim.setKeys([{ frame: 0, value: 0 }, { frame: 100, value: Math.PI * 2 }]);
                     node.animations.push(anim);
                     scene.beginAnimation(node, 0, 100, true);
                 }
+
+                // CSG Subtraction Logic
+                const op = (config.Operation || config.operation || "Union").toLowerCase();
+                if (op === "subtract" && parentId && meshRegistry[parentId]) {
+                    // logToHost("Subtracting: " + id + " from " + parentId); 
+                    try {
+                        const targetMesh = meshRegistry[parentId];
+                        const toolMesh = mesh;
+
+                        targetMesh.computeWorldMatrix(true);
+                        toolMesh.computeWorldMatrix(true);
+
+                        const targetCSG = BABYLON.CSG.FromMesh(targetMesh);
+                        const toolCSG = BABYLON.CSG.FromMesh(toolMesh);
+
+                        if (!targetCSG || !toolCSG) {
+                            logToHost("Error: CSG Conversion Failed for " + id);
+                            return id;
+                        }
+
+                        const resultCSG = targetCSG.subtract(toolCSG);
+                        const resultMesh = resultCSG.toMesh(targetMesh.name, targetMesh.material, scene, false);
+
+                        // logToHost("Diff Vertices: " + resultMesh.getTotalVertices());
+
+                        if (resultMesh.getTotalVertices() === 0) {
+                            logToHost("WARNING: Subtraction resulted in empty mesh. Reverting.");
+                            resultMesh.dispose();
+                            return id;
+                        }
+
+                        // CRITICAL: Maintain Transform Node relationship
+                        if (nodeRegistry[parentId]) {
+                            resultMesh.parent = nodeRegistry[parentId];
+                        }
+
+                        // Update Registry
+                        meshRegistry[parentId] = resultMesh;
+
+                        // Fix Normals after Boolean Ops
+                        if (smoothness > 0) {
+                            resultMesh.forceSharedVertices();
+                            // resultMesh.createNormals(true); // Re-calc normals
+                        } else {
+                            resultMesh.convertToFlatShadedMesh();
+                        }
+
+                        // Re-Apply Edge Rendering if parent had it
+                        if (targetMesh.edgesRenderer) {
+                            resultMesh.enableEdgesRendering();
+                            resultMesh.edgesWidth = targetMesh.edgesWidth;
+                            resultMesh.edgesColor = targetMesh.edgesColor;
+                        }
+
+                        // Cleanup
+                        targetMesh.dispose();
+                        node.dispose();
+
+                        delete nodeRegistry[id];
+                        delete meshRegistry[id];
+
+                        return parentId;
+                    } catch (e) {
+                        logToHost("CSG Error: " + e.message);
+                        console.error(e);
+                    }
+                }
+
                 return id;
             },
             world: function (config) {
@@ -203,6 +296,27 @@
                     scene.fogMode = config.fog ? BABYLON.Scene.FOGMODE_EXP : BABYLON.Scene.FOGMODE_NONE;
                     scene.fogDensity = config.fogDensity ?? 0.01;
                     if (config.fogColor) { const c = parseVec3(config.fogColor); scene.fogColor = new BABYLON.Color3(c.x, c.y, c.z); }
+                }
+
+                // POST PROCESSING
+                if (scene.pipeline) {
+                    if (config.bloom !== undefined) scene.pipeline.bloomEnabled = config.bloom;
+                    if (config.bloomWeight !== undefined) scene.pipeline.bloomWeight = config.bloomWeight;
+                }
+
+                // GLOBAL EDGES
+                if (config.edges !== undefined) {
+                    scene.meshes.forEach(m => {
+                        if (m.name !== "ground" && !m.isSystem) {
+                            if (config.edges === true) {
+                                m.enableEdgesRendering();
+                                m.edgesWidth = 2.0;
+                                m.edgesColor = new BABYLON.Color4(0, 0, 0, 1);
+                            } else {
+                                m.disableEdgesRendering();
+                            }
+                        }
+                    });
                 }
             },
             clear: function () {

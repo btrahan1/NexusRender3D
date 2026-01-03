@@ -104,10 +104,18 @@ namespace NexusRender3D.Main
         private void WireEvents()
         {
             _discoPane.PromptSent += prompt => {
+                // DIRECT JSON INJECTION
+                if (prompt.Trim().StartsWith("{") || prompt.Trim().StartsWith("["))
+                {
+                    _discoPane.AppendLog("System", "Direct Blueprint Detected. Executing...");
+                    _nexusService.ProcessJson(prompt);
+                    return;
+                }
+
                 string primer = "## 3D ASSEMBLY SPECIFICATION (HI-FIDELITY)\n" +
                                "You are the LEAD DIRECTOR. Respond ONLY with JSON.\n" +
                                "### SCHEMA: Model Recipe\n" +
-                               "{ \"Name\": \"ModelName\", \"Parts\": [ { \"Id\": \"uid\", \"ParentId\": \"optional\", \"Shape\": \"Box|Sphere|Cylinder|Cone|Capsule|Torus\", \"Position\": [x,y,z], \"Rotation\": [pitch,yaw,roll], \"Scale\": [x,y,z], \"ColorHex\": \"#hex\", \"Material\": \"Plastic|Metal|Glass|Leather|Rubber|Glow\" } ] }\n\n" +
+                               "{ \"Name\": \"ModelName\", \"Parts\": [ { \"Id\": \"uid\", \"ParentId\": \"optional\", \"Shape\": \"Box|Sphere|Cylinder|Cone|Capsule|Torus\", \"Position\": [x,y,z], \"Rotation\": [pitch,yaw,roll], \"Scale\": [x,y,z], \"ColorHex\": \"#hex\", \"Material\": \"Plastic|Metal|Glass|Leather|Rubber|Glow\", \"Operation\": \"Union|Subtract\" } ] }\n\n" +
                                "### COORDINATES SYSTEM:\n" +
                                "1. Y is UP. Positive Y goes towards the sky. Never rotate the root part (e.g. pelvis) 90 degrees on X/Z unless you want the figure to be horizontal.\n" +
                                "2. Rotation is in DEGREES: [Pitch, Yaw, Roll]. Avoid rotating the hierarchy root significantly.\n" +
@@ -143,7 +151,7 @@ namespace NexusRender3D.Main
                                "2. Extract exactly how many 'Parts' are needed to represent this in 3D.\n" +
                                "3. Return ONLY a 'Model Recipe' JSON.\n" +
                                "### SCHEMA: Model Recipe\n" +
-                               "{ \"Name\": \"" + category + "_Scanned\", \"Parts\": [ { \"Id\": \"uid\", \"ParentId\": \"optional\", \"Shape\": \"Box|Sphere|Cylinder|Cone|Capsule|Torus\", \"Position\": [x,y,z], \"Rotation\": [p,y,r], \"Scale\": [x,y,z], \"ColorHex\": \"#hex\", \"Material\": \"Plastic|Metal|Glass|Leather|Rubber|Glow\" } ] }\n\n" +
+                               "{ \"Name\": \"" + category + "_Scanned\", \"Parts\": [ { \"Id\": \"uid\", \"ParentId\": \"optional\", \"Shape\": \"Box|Sphere|Cylinder|Cone|Capsule|Torus\", \"Position\": [x,y,z], \"Rotation\": [p,y,r], \"Scale\": [x,y,z], \"ColorHex\": \"#hex\", \"Material\": \"Plastic|Metal|Glass|Leather|Rubber|Glow\", \"Operation\": \"Union|Subtract\" } ] }\n\n" +
                                "COORDINATES: Y is UP. Primitives are 1-unit normalized.\n" +
                                "AESTHETICS: Use 'Material' to match photo texture (e.g. Glass windows, Rubber tires, Metal rims, Glow lights).\n" +
                                "[SYSTEM: I have pasted the image for you. If not, please look at the attached media.]";
